@@ -19,6 +19,14 @@ function isVercelBuildEnvironment() {
 function hasUserVercelConfig(cwd) {
     return fs_1.default.existsSync(path_1.default.join(cwd, 'vercel.json'));
 }
+function writeStaticBuildOutput(cwd, vistaDir) {
+    const vercelOutputDir = path_1.default.join(cwd, '.vercel', 'output');
+    const vercelStaticDir = path_1.default.join(vercelOutputDir, 'static');
+    fs_1.default.rmSync(vercelOutputDir, { recursive: true, force: true });
+    (0, utils_1.ensureDir)(vercelStaticDir);
+    (0, utils_1.copyStaticHostAssets)(cwd, vistaDir, vercelStaticDir);
+    fs_1.default.writeFileSync(path_1.default.join(vercelOutputDir, 'config.json'), JSON.stringify({ version: 3, routes: utils_1.STATIC_HOST_ROUTE_RULES }, null, 2));
+}
 function writeVercelBuildOutput(options) {
     const { cwd, vistaDir, debug, force = false } = options;
     if (!force && !isVercelBuildEnvironment()) {
@@ -33,12 +41,7 @@ function writeVercelBuildOutput(options) {
             }
             return false;
         }
-        const vercelOutputDir = path_1.default.join(cwd, '.vercel', 'output');
-        const vercelStaticDir = path_1.default.join(vercelOutputDir, 'static');
-        fs_1.default.rmSync(vercelOutputDir, { recursive: true, force: true });
-        (0, utils_1.ensureDir)(vercelStaticDir);
-        (0, utils_1.copyStaticHostAssets)(cwd, vistaDir, vercelStaticDir);
-        fs_1.default.writeFileSync(path_1.default.join(vercelOutputDir, 'config.json'), JSON.stringify({ version: 3, routes: utils_1.STATIC_HOST_ROUTE_RULES }, null, 2));
+        writeStaticBuildOutput(cwd, vistaDir);
         return true;
     }
     (0, runtime_pack_1.packVercelFullRuntime)({
@@ -100,14 +103,10 @@ exports.vercelAdapter = {
         const warnings = [];
         const staticOnly = (0, runtime_pack_1.isStaticOnlyDeploy)(ctx);
         if (staticOnly) {
-            const wrote = writeVercelBuildOutput({
-                cwd: ctx.cwd,
-                vistaDir: ctx.vistaDir,
-                debug: ctx.debug,
-                force: true,
-            });
-            if (wrote)
-                artifactPaths.push(path_1.default.join(ctx.cwd, '.vercel', 'output'));
+            // The build hook infers the output from disk. An explicit static deploy
+            // must also work when a previous build left standalone/server.js behind.
+            writeStaticBuildOutput(ctx.cwd, ctx.vistaDir);
+            artifactPaths.push(path_1.default.join(ctx.cwd, '.vercel', 'output'));
             artifactPaths.push(path_1.default.join(ctx.vistaDir, 'static'));
         }
         else {

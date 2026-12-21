@@ -240,6 +240,29 @@ test('vercel adapter dry-run emits build output when forced', async () => {
   }
 });
 
+test('vercel static dry-run replaces previous standalone output even with server.js present', async () => {
+  const cwd = makeTempWorkspace();
+  try {
+    writeMinimalVistaArtifacts(cwd);
+    const flags = ['--target', 'vercel', '--dry-run', '--skip-build', '--force', '--output'];
+    const output = path.join(cwd, '.vercel', 'output');
+    const functions = path.join(output, 'functions');
+
+    assert.equal(await runDeployCommand([...flags, 'standalone'], { cwd }), 0);
+    assert.ok(fs.existsSync(path.join(functions, 'index.func', 'index.js')));
+
+    assert.equal(await runDeployCommand([...flags, 'static'], { cwd }), 0);
+    assert.equal(fs.existsSync(functions), false);
+    const config = JSON.parse(fs.readFileSync(path.join(output, 'config.json'), 'utf8'));
+    assert.equal(config.routes.some((route) => route.dest === '/index'), false);
+    const home = config.routes.find((route) => route.src === '^/$');
+    assert.equal(home?.dest, '/static/pages/index.html');
+    assert.equal(fs.readFileSync(path.join(output, 'static', home.dest), 'utf8'), '<html></html>');
+  } finally {
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test('runDeployCommand returns non-zero when target cannot be detected', async () => {
   const cwd = makeTempWorkspace();
   try {
